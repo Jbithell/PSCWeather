@@ -21,7 +21,7 @@ const dataFields = {
   windDirection: "Wind Direction (°)",
   wind10MinAverage: "10-Minute Average Wind Speed (mph)",
   wind2MinAverage: "2-Minute Average Wind Speed (mph)",
-  windGust: "Wind Gust (mph)",
+  windGust: "10-Minute Wind Gust (mph)",
   windGustDirection: "Wind Gust Direction (°)",
   dewPoint: "Dew Point (°F)",
   humidity: "Humidity (%)",

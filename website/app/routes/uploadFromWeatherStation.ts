@@ -74,7 +74,7 @@ export async function action({ request, context, params }: Route.ActionArgs) {
       context.db.insert(schema.DisregardedObservations).values({
         data: rest,
         timestamp: new Date(timestamp),
-        disregardReasonFriendly: disregardReason ?? "Unknown",
+        disregardReasonFriendly: disregardReason || "Failed validation",
         disregardReasonDetailed: JSON.stringify(fullValidation.error),
       })
     );

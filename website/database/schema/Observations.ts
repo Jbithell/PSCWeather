@@ -32,16 +32,17 @@ const observationDataSchema = z.object({
   windDirection: z.coerce.number().gt(0).lte(360),
   wind10MinAverage: z.coerce.number().gte(0).lte(200), // mph
   wind2MinAverage: z.coerce.number().gte(0).lte(200), // mph
-  windGust: z.coerce.number(), //.gte(0).lte(200), // mph
-  windGustDirection: z.coerce.number(), //.gt(0).lte(360),
+  windGust: z.coerce.number().gte(0).lte(200), // mph, highest in the last 10 minutes
+  windGustDirection: z.coerce.number().gte(0).lte(360), // 0 = no gust recorded yet
   dewPoint: z.coerce.number().gt(-460).lt(150), // Fahrenheit
-  //rainRate: z.coerce.number().positive(), // Clicks per hour (0.2mm or 0.01in)
+  //rainRate: z.coerce.number().positive(), // mm per hour
   //uv: z.coerce.number(), // UV Index - Weather station doesn't really support this properly
   humidity: z.coerce.number().gte(0).lte(100),
-  solarRadiation: z.coerce.number(), // watt/meter^2
-  last15MinRain: z.coerce.number(), // Clicks per 15 minutes (0.2mm or 0.01in)
-  lastHourRain: z.coerce.number(), // Clicks per hour (0.2mm or 0.01in)
-  last24HourRain: z.coerce.number(), // Clicks per 24 hours (0.2mm or 0.01in)
+  solarRadiation: z.coerce.number(), // watt/meter^2 - always 32767 (no sensor) on a Vantage Vue
+  // The limits on rain are roughly double the UK records, so only catch nonsense
+  last15MinRain: z.coerce.number().gte(0).lte(100), // mm
+  lastHourRain: z.coerce.number().gte(0).lte(200), // mm
+  last24HourRain: z.coerce.number().gte(0).lte(600), // mm
 });
 // A raw weather station observation - which may or may not be valid
 export const observationFromWeatherStation = z.object({
