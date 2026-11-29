@@ -41,8 +41,8 @@ Following config variables are required to get serial working:
 
 | **Config Item**                 | **Value**                          |
 | ------------------------------- | ---------------------------------- |
-| `RESIN_HOST_CONFIG_dtparam`     | `"i2c_arm=on","spi=on","audio=on"` |
-| `RESIN_HOST_CONFIG_enable_uart` | `enabled`                          |
+| `BALENA_HOST_CONFIG_dtparam`    | `"i2c_arm=on","spi=on","audio=on"` |
+| `BALENA_HOST_CONFIG_enable_uart` | `enabled`                          |
 | `BALENA_HOST_CONFIG_dtoverlay`  | `pi3-miniuart-bt`                  |
 
 Edit the config.txt in balena-boot partition of the SD card and append the following lines.
