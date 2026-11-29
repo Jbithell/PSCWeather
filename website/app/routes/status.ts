@@ -1,4 +1,4 @@
-import { count, gt, sql } from "drizzle-orm";
+import { count, desc, gt, sql } from "drizzle-orm";
 import { data } from "react-router";
 import * as schema from "../../database/schema.d";
 import type { Route } from "./+types/status";
@@ -9,6 +9,7 @@ export async function loader({ request, context, params }: Route.LoaderArgs) {
     disregardedResult,
     currentHourHeartbeat,
     previousHourHeartbeat,
+    disregardReasons,
   ] = await Promise.all([
     context.db
       .select({ count: count() })
@@ -37,11 +38,27 @@ export async function loader({ request, context, params }: Route.LoaderArgs) {
         sql`${schema.Heartbeats.hourStartTimestamp} = (unixepoch(strftime('%Y-%m-%d %H:00:00', 'now')) - 3600)`
       )
       .limit(1),
+    // Why observations were disregarded - tells "outdoor sensors are silent" apart from "data is corrupt"
+    context.db
+      .select({
+        reason: schema.DisregardedObservations.disregardReasonFriendly,
+        count: count(),
+      })
+      .from(schema.DisregardedObservations)
+      .where(
+        gt(
+          schema.DisregardedObservations.timestamp,
+          sql`(unixepoch() - 60 * 30)`
+        )
+      )
+      .groupBy(schema.DisregardedObservations.disregardReasonFriendly)
+      .orderBy(desc(count())),
   ]);
 
   return data({
     successfulObservationsLast30Min: successfulResult[0].count,
     disregardedObservationsLast30Min: disregardedResult[0].count,
+    disregardReasonsLast30Min: disregardReasons,
     heartbeatCurrentHour: currentHourHeartbeat[0]?.pingCount ?? 0,
     heartbeatPreviousHour: previousHourHeartbeat[0]?.pingCount ?? 0,
     minutesIntoCurrentHour: new Date().getMinutes(),

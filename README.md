@@ -14,9 +14,15 @@ This project uses [Semantic Versioning](https://semver.org/), paying more attent
 
 ## Debugging
 
-Run `npm i` and `npm start`
+Run `npm i` and `npm start`. Run `npm test` to test the serial protocol handling without a weather station.
 
-If debugging on Windows you may need these drivers http://www.ftdichip.com/Drivers/VCP.htm to connect to the Vantage Vue over USB
+The WeatherLink USB data logger is a Silicon Labs CP210x USB to serial bridge - if debugging on Windows you may need [their VCP drivers](https://www.silabs.com/developers/usb-to-uart-bridge-vcp-drivers) to connect to the Vantage Vue over USB.
+
+### How the console is read
+
+Every 30 seconds the script wakes the console, asks for one `LOOP2` packet (`LPS 2 1`), reads exactly 99 bytes and checks the CRC - see `VantageSerialProtocolDocs_v261.pdf`. If the console stops answering for about 5 minutes, or the serial port disappears, the script exits and the container restart policy starts it again.
+
+When the console can't hear the outdoor sensors (for example when they are brought indoors for the winter) it still answers, but with placeholder "dashed" values. These are uploaded, disregarded by the website, and the reason is shown at `/status`.
 
 ## [Balena.io](https://balena.io) Configuration
 
@@ -27,6 +33,7 @@ If debugging on Windows you may need these drivers http://www.ftdichip.com/Drive
 | `LOG_LEVEL`          | `silly`     |
 | `CLOUDFLARE_API_URL` | _none_      |
 | `CLOUDFLARE_HEARTBEAT_URL` | _none_      |
+| `SERIAL_PORT`        | auto-detected, falling back to `/dev/ttyUSB0` |
 
 ### Device Configuration Variables
 

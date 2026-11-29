@@ -13,8 +13,8 @@ export async function uploadToWindy(env: Env, data: ObservationInsert) {
     temp: data.data.temperatureC.toString(), // real number [°C]; air temperature
     windspeedmph: data.data.windSpeed.toString(), // real number [mph]; wind speed (alternative to wind)
     winddir: data.data.windDirection.toString(), // integer number [deg]; instantaneous wind direction
-    //windgustmph: data.data.windGust.toString(), // real number [mph]; current wind gust (alternative to gust)
-    dewpoint: data.data.dewPoint.toString(), // real number [°C];
+    windgustmph: data.data.windGust.toString(), // real number [mph]; current wind gust (alternative to gust)
+    dewpoint: (((data.data.dewPoint - 32) * 5) / 9).toFixed(1), // real number [°C]; the weather station reports it in °F
     precip: data.data.lastHourRain.toString(), // real number [mm]; precipitation over the past hour
   });
   const response = await fetch(

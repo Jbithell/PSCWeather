@@ -1,127 +1,96 @@
 const SerialPort = require("serialport");
-const Delimiter = require("@serialport/parser-delimiter");
 const logger = require("./logger");
+const VantageConsole = require("./console");
 const responseParser = require("./parser");
-const responseValidator = require("./validator");
 const sleep = require("./sleep");
 const cloudflare = require("./targets/cloudflare");
 const cloudflareHeartbeat = require("./targets/cloudflareHeartbeat");
 
-logger.log("info", "Booted - connecting to Serial");
+const POLL_INTERVAL_MS = 30000; // The data isn't that exciting
+const MAX_CONSECUTIVE_FAILURES = 10; // About 5 minutes of the console not answering properly
+const SILICON_LABS_VENDOR_ID = "10c4"; // The WeatherLink USB data logger is a CP210x USB to serial bridge
+
 /**
- * Setup the serial connection
+ * Give up and let the container restart policy start us again from scratch, which
+ * reopens the serial port. The delay stops a missing device causing a tight restart loop.
  */
-const port = new SerialPort("/dev/ttyUSB0", {
-  baudRate: 19200,
-  autoOpen: true,
-});
-const parser = port.pipe(
-  new Delimiter({
-    delimiter: Buffer.from("\n", "utf-8"),
-    includeDelimiter: false,
-  })
-);
-port.on("error", function (error) {
-  logger.log("error", error);
-});
-function serialWrite(message) {
-  const newMessage = Buffer.from(message + "\n", "utf-8");
-  return new Promise(function (resolve, reject) {
-    port.write(newMessage, function (error) {
-      if (error) {
-        logger.log("error", error);
-        reject();
-      } else {
-        logger.log("debug", `Wrote ${newMessage} to Serial Connection`);
-        resolve();
+async function restart(reason) {
+  logger.log("error", `${reason} - exiting so the container restarts`);
+  await sleep(10000);
+  process.exit(1);
+}
+
+/**
+ * The data logger normally appears as /dev/ttyUSB0, but if it drops off the USB bus
+ * and comes back it can be given a different number, so go looking for it.
+ */
+async function findSerialPort() {
+  if (process.env.SERIAL_PORT) return process.env.SERIAL_PORT;
+  try {
+    const ports = await SerialPort.list();
+    const logger_ =
+      ports.find(
+        (port) =>
+          port.vendorId &&
+          port.vendorId.toLowerCase() === SILICON_LABS_VENDOR_ID
+      ) || ports.find((port) => port.path.startsWith("/dev/ttyUSB"));
+    if (logger_) return logger_.path;
+  } catch (error) {
+    logger.log("warn", "Could not list serial ports", error);
+  }
+  return "/dev/ttyUSB0";
+}
+
+async function pollForever(vantage) {
+  try {
+    await vantage.leaveSetupScreen();
+    logger.log("info", "Console is awake and out of its setup screen");
+  } catch (error) {
+    // Not fatal - if the console really isn't answering, the loop below will notice
+    logger.log("warn", `Could not send RXTEST: ${error.message}`);
+  }
+
+  let consecutiveFailures = 0;
+  for (;;) {
+    try {
+      const packet = await vantage.readLoop2();
+      consecutiveFailures = 0;
+      const response = responseParser(packet);
+      logger.log("debug", "Received parsed weather data", response);
+      cloudflare(response); // Send the data to cloudflare, whether its valid or not
+    } catch (error) {
+      consecutiveFailures++;
+      logger.log(
+        "warn",
+        `Failed to read from console (${consecutiveFailures} in a row): ${error.message}`
+      );
+      if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
+        return restart("Console has stopped responding");
       }
-    });
+    }
+    await sleep(POLL_INTERVAL_MS);
+  }
+}
+
+async function main() {
+  const path = await findSerialPort();
+  logger.log("info", `Booted - connecting to Serial on ${path}`);
+  const port = new SerialPort(path, { baudRate: 19200, autoOpen: false });
+  port.on("error", (error) => {
+    logger.log("error", error);
+  });
+  port.on("close", () => {
+    restart("Serial port closed");
+  });
+  port.open((error) => {
+    if (error) {
+      restart(`Could not open serial port: ${error.message}`);
+      return;
+    }
+    logger.log("info", "Serial port opened successfully");
+    pollForever(new VantageConsole(port, logger));
   });
 }
 
 setInterval(cloudflareHeartbeat, 60000); // Send a heartbeat to Cloudflare every minute
-
-/**
- * Logic to query the serial device
- */
-function querySerial() {
-  serialWrite("")
-    .then(() => {
-      //Send a newline to wake up the device
-      return sleep(500); //Wait half a second for wake up
-    })
-    .then(() => {
-      return serialWrite("LPS 2 1"); //Send the loop command
-    })
-    .then(() => {
-      return sleep(30000); // Wait 30 seconds as the data isn't that exciting
-    })
-    .then(() => {
-      querySerial(); //Request again
-    });
-}
-/***
- * Cache the serial connection as the messages can come through from the device in chunks
- */
-let serialCache = {
-  cache: Buffer.from([]),
-  updated: Date.now(),
-};
-function cacheSerial(message) {
-  //Build up a bit of a cache of serial messages because they seem to come in chunks
-  if (serialCache["updated"] < Date.now() - 65000) {
-    //If the cache is older than 65 seconds
-    logger.log("warn", "Resetting cache (out of date)", serialCache);
-    serialCache["cache"] = Buffer.from([]); //Reset the cache
-  }
-  serialCache["updated"] = Date.now();
-  serialCache["cache"] = Buffer.concat([serialCache["cache"], message]); //Add the new message to the cache
-
-  let offset = responseValidator(serialCache["cache"]); //Check if the cache is a complete message
-  if (offset !== false) {
-    // If we have a full message then parse it, otherwise wait and let the cache build up a bit
-    const response = responseParser(serialCache["cache"], offset); //Parse the message
-    serialCache = {
-      //Reset the serialCache
-      cache: Buffer.from([]),
-      updated: Date.now(),
-    };
-    if (response) {
-      logger.log("debug", "Received parsed weather data", response);
-      cloudflare(response); // Send the data to cloudflare, whether its valid or not
-    }
-  }
-}
-/**
- * Handle messages from the device
- */
-parser.on("data", function (message) {
-  if (notHeadFromDevice) {
-    notHeadFromDevice = false;
-    querySerial(); // Trigger the first query, function then starts calling itself
-  }
-  cacheSerial(message);
-});
-
-/**
- * At boot, we want to nudge the device a fair bit to get it to connect
- */
-let notHeadFromDevice = true;
-function connectToDevice() {
-  if (notHeadFromDevice) {
-    serialWrite("BAUD 19200")
-      .then(() => {
-        return serialWrite(""); //An empty newline
-      })
-      .then(() => {
-        return sleep(2000);
-      })
-      .then(() => {
-        connectToDevice();
-      });
-  }
-}
-port.on("open", function () {
-  logger.log("info", "Serial port opened successfully");
-  connectToDevice();
-});
+main();
