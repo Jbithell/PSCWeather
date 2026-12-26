@@ -10,6 +10,7 @@ import { href, Link } from "react-router";
 import { LinkPreserveQueryParams } from "~/components/LinkPreserveQueryParams";
 import { Timestamp } from "~/components/Timestamp";
 import * as schema from "../../database/schema.d";
+import { dbContext } from "../context";
 import type { Route } from "./+types/data";
 export const handle = {
   title: "Observations",
@@ -30,6 +31,7 @@ const dataFields = {
   last24HourRain: "Rainfall in Last 24 Hours (mm)",
 };
 export async function loader({ request, context, params }: Route.LoaderArgs) {
+  const db = context.get(dbContext);
   const searchParams = new URL(request.url).searchParams;
   const limit = 30;
   const sortAsc = searchParams.get("order") === "asc";
@@ -45,8 +47,8 @@ export async function loader({ request, context, params }: Route.LoaderArgs) {
       : sql`json_extract(${schema.Observations.data}, '$.${sql.raw(
           sortingColAsString
         )}')`;
-  const totalCount = await context.db.$count(schema.Observations);
-  const subQueryWhere = context.db // This is a subquery to get the value of the sorting column for the current row
+  const totalCount = await db.$count(schema.Observations);
+  const subQueryWhere = db // This is a subquery to get the value of the sorting column for the current row
     .select({
       val: sortingCol,
     })
@@ -59,7 +61,7 @@ export async function loader({ request, context, params }: Route.LoaderArgs) {
     )
     .limit(1);
 
-  let rows = (await context.db
+  let rows = (await db
     .select({
       id: schema.Observations.id,
       timestamp: schema.Observations.timestamp,
@@ -96,7 +98,7 @@ export async function loader({ request, context, params }: Route.LoaderArgs) {
   // If we are not at the start of the list, we need to grab the previous row in the previous batch in order to show a back button
   let prevRows: { id: number }[] = [];
   if (params.thisCursor)
-    prevRows = await context.db
+    prevRows = await db
       .select({
         id: schema.Observations.id,
       })

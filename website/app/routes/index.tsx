@@ -12,13 +12,15 @@ import {
 import { asc, gt, sql } from "drizzle-orm";
 import { href, Link } from "react-router";
 import * as schema from "../../database/schema.d";
+import { dbContext } from "../context";
 import type { Route } from "./+types/index";
 
 export const handle = {
   title: "Home",
 };
 export async function loader({ context }: Route.LoaderArgs) {
-  const weatherStationHealthQuery = await context.db.all(sql`
+  const db = context.get(dbContext);
+  const weatherStationHealthQuery = await db.all(sql`
     WITH RECURSIVE time_periods(period_index) AS (
       SELECT -48 AS period_index
       UNION ALL
@@ -51,7 +53,7 @@ export async function loader({ context }: Route.LoaderArgs) {
     GROUP BY tp.period_index
     ORDER BY tp.period_index;
   `);
-  const heartbeats = await context.db
+  const heartbeats = await db
     .select()
     .from(schema.Heartbeats)
     .where(
@@ -107,7 +109,7 @@ export async function loader({ context }: Route.LoaderArgs) {
       };
     });
 
-  const averageProcessingTimeLastHourQuery = await context.db.get(sql`
+  const averageProcessingTimeLastHourQuery = await db.get(sql`
     SELECT AVG(created_at - timestamp) AS avg_difference_of_last_5_observations_within_last_hour
     FROM (
       SELECT timestamp, created_at
@@ -138,8 +140,8 @@ export default function Page({ actionData, loaderData }: Route.ComponentProps) {
     label,
     payload,
   }: {
-    label: string;
-    payload: Record<string, any>[] | undefined;
+    label: string | number | undefined;
+    payload: readonly Record<string, any>[] | undefined;
   }) => {
     if (!payload || payload.length === 0) return null;
     const payloadData = payload[0]["payload"];
@@ -289,7 +291,7 @@ export default function Page({ actionData, loaderData }: Route.ComponentProps) {
         type="stacked"
         withLegend
         yAxisLabel="Observations"
-        legendProps={{ verticalAlign: "bottom" }}
+        legendProps={{ verticalAlign: "bottom", itemSorter: null }} // Keep the order of `series` rather than sorting alphabetically
         tickLine="none"
         gridAxis="none"
         tooltipProps={{
