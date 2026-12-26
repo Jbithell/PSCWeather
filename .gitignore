@@ -8,7 +8,11 @@
 **/.react-router/**
 **/build/**
 
+# TypeScript
+**/*.tsbuildinfo
+
 # Cloudflare
+**/.cloudflare/
 **/.mf
 **/.wrangler
-**/.dev.vars
+**/.dev.vars*

@@ -18,6 +18,7 @@ export default function Page({ actionData, loaderData }: Route.ComponentProps) {
         fw={300}
         mt={"lg"}
         size={"sm"}
+        c="inherit" // Mantine 9 no longer stops a link Text picking up the browser's link colour
         component={Link}
         to={"https://jbithell.com"}
         target="_blank"

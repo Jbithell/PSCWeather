@@ -5,9 +5,12 @@ import {
   observationInsertSchema,
 } from "../../database/schema.d";
 import { dispatchObservation } from "../../workers/uploads";
+import { cloudflareContext, dbContext } from "../context";
 import type { Route } from "./+types/uploadFromWeatherStation";
 
 export async function action({ request, context, params }: Route.ActionArgs) {
+  const cloudflare = context.get(cloudflareContext);
+  const db = context.get(dbContext);
   if (request.method !== "PUT" || !request.body) {
     return data(
       {
@@ -27,7 +30,7 @@ export async function action({ request, context, params }: Route.ActionArgs) {
   }
   console.debug("Received data from weather station", requestBody);
 
-  const uploadSecret = await context.cloudflare.env.KV.get(
+  const uploadSecret = await cloudflare.env.KV.get(
     "UPLOAD_FROM_WEATHER_STATION_SECRET"
   );
   if (params.secret !== uploadSecret) {
@@ -70,8 +73,8 @@ export async function action({ request, context, params }: Route.ActionArgs) {
   });
   if (!fullValidation.success) {
     // The data is not valid, so we need to return an error
-    context.cloudflare.ctx.waitUntil(
-      context.db.insert(schema.DisregardedObservations).values({
+    cloudflare.ctx.waitUntil(
+      db.insert(schema.DisregardedObservations).values({
         data: rest,
         timestamp: new Date(timestamp),
         disregardReasonFriendly: disregardReason || "Failed validation",
@@ -83,13 +86,13 @@ export async function action({ request, context, params }: Route.ActionArgs) {
     });
   } else {
     // The data is valid, so we need to insert it into the database, and then upload it to the other services
-    context.cloudflare.ctx.waitUntil(
-      context.db.insert(schema.Observations).values(fullValidation.data)
+    cloudflare.ctx.waitUntil(
+      db.insert(schema.Observations).values(fullValidation.data)
     );
-    context.cloudflare.ctx.waitUntil(
+    cloudflare.ctx.waitUntil(
       dispatchObservation(
-        context.cloudflare.env,
-        context.db,
+        cloudflare.env,
+        db,
         fullValidation.data
       )
     );

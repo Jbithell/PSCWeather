@@ -8,7 +8,4 @@ export default {
   /*async prerender() {
     return ["/", "/about", "/contact"];
   },*/
-  future: {
-    unstable_viteEnvironmentApi: true,
-  },
 } satisfies Config;

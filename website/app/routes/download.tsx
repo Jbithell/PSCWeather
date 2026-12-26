@@ -1,13 +1,15 @@
 import { Button, Text, Title } from "@mantine/core";
 import { IconCloudDownload } from "@tabler/icons-react";
 import { href, Link } from "react-router";
+import { cloudflareContext } from "../context";
 import type { Route } from "./+types/download";
 
 export const handle = {
   title: "Download Daily Observations",
 };
 export async function loader({ context }: Route.LoaderArgs) {
-  const s3List = await context.cloudflare.env.R2_BUCKET.list({
+  const cloudflare = context.get(cloudflareContext);
+  const s3List = await cloudflare.env.R2_BUCKET.list({
     prefix: "daily-observations/",
   });
   return {

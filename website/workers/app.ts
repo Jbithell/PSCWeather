@@ -5,20 +5,11 @@ import {
 } from "cloudflare:workers";
 import { NonRetryableError } from "cloudflare:workflows";
 import { and, asc, eq, gte, lt, sql } from "drizzle-orm";
-import { drizzle, type DrizzleD1Database } from "drizzle-orm/d1";
-import { createRequestHandler } from "react-router";
+import { drizzle } from "drizzle-orm/d1";
+import { createRequestHandler, RouterContextProvider } from "react-router";
+import { cloudflareContext, dbContext } from "../app/context";
 import { drizzleLogger } from "../database/logger";
 import * as schema from "../database/schema.d";
-
-declare module "react-router" {
-  export interface AppLoadContext {
-    cloudflare: {
-      env: Env;
-      ctx: ExecutionContext;
-    };
-    db: DrizzleD1Database<typeof schema>;
-  }
-}
 
 const requestHandler = createRequestHandler(
   () => import("virtual:react-router/server-build"),
@@ -31,10 +22,10 @@ export default {
       schema,
       logger: drizzleLogger,
     });
-    return requestHandler(request, {
-      cloudflare: { env, ctx },
-      db,
-    });
+    const context = new RouterContextProvider();
+    context.set(cloudflareContext, { env, ctx });
+    context.set(dbContext, db);
+    return requestHandler(request, context);
   },
   async scheduled(event, env, ctx) {
     const db = drizzle(env.DB, {

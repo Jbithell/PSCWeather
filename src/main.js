@@ -1,4 +1,4 @@
-const SerialPort = require("serialport");
+const { SerialPort } = require("serialport");
 const logger = require("./logger");
 const VantageConsole = require("./console");
 const responseParser = require("./parser");
@@ -75,7 +75,7 @@ async function pollForever(vantage) {
 async function main() {
   const path = await findSerialPort();
   logger.log("info", `Booted - connecting to Serial on ${path}`);
-  const port = new SerialPort(path, { baudRate: 19200, autoOpen: false });
+  const port = new SerialPort({ path, baudRate: 19200, autoOpen: false });
   port.on("error", (error) => {
     logger.log("error", error);
   });

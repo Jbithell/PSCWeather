@@ -1,11 +1,13 @@
+import { cloudflareContext } from "../context";
 import type { Route } from "./+types/downloadCsv";
 
 export async function loader({ context, params }: Route.LoaderArgs) {
+  const cloudflare = context.get(cloudflareContext);
   const fileName = params.file;
   if (!fileName || !/^[0-9-]+$/.test(fileName))
     return new Response("Invalid filename", { status: 400 });
 
-  const fileStream = await context.cloudflare.env.R2_BUCKET.get(
+  const fileStream = await cloudflare.env.R2_BUCKET.get(
     `daily-observations/${fileName}.csv`
   );
   if (!fileStream || fileStream === null)
