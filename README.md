@@ -24,6 +24,36 @@ Every 30 seconds the script wakes the console, asks for one `LOOP2` packet (`LPS
 
 When the console can't hear the outdoor sensors (for example when they are brought indoors for the winter) it still answers, but with placeholder "dashed" values. These are uploaded, disregarded by the website, and the reason is shown at `/status`.
 
+## Website
+
+The website and upload API live in `website/` - a React Router app on a Cloudflare Worker, with D1, KV, R2 and a Workflow. It is configured in `website/cloudflare.config.ts` and uses the [Cloudflare CLI (`cf`)](https://developers.cloudflare.com/cf/), which is installed as a dev dependency.
+
+Run these from `website/` after `npm i`:
+
+| **Command**               | **What it does**                                             |
+| ------------------------- | ------------------------------------------------------------ |
+| `npm run db:migrate`      | Applies the D1 migrations to the local database              |
+| `npm run dev`             | Starts the local dev server (`cf dev`)                       |
+| `npm run typecheck`       | Generates the binding and route types, then runs TypeScript  |
+| `npm run db:generate`     | Generates a new migration from changes to `database/schema`  |
+| `npm run deploy`          | Applies the D1 migrations to production, then builds and deploys |
+
+### Deployment
+
+Pushes to `main` are built and deployed by [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/), not GitHub Actions. The settings are stored in the Cloudflare dashboard (Workers & Pages > `pscweather` > Settings > Build) rather than in this repository:
+
+| **Setting**                   | **Value**                                                    |
+| ----------------------------- | ------------------------------------------------------------ |
+| Git repository                | this repository, production branch `main`                    |
+| Root directory                | `website`                                                    |
+| Build command                 | _none_                                                       |
+| Deploy command                | `npm run deploy`                                             |
+| Build watch paths             | `website/*`                                                  |
+| Builds for non-production branches | disabled                                                |
+| API token                     | needs **D1 Edit** as well as the permissions Workers Builds grants by default |
+
+The deploy command runs the D1 migrations before the new version goes live, so a failed migration stops the deploy. The token Workers Builds creates for itself cannot edit D1, which is why the extra permission is needed.
+
 ## [Balena.io](https://balena.io) Configuration
 
 ### Device Variables
